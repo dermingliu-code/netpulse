@@ -3,3 +3,13 @@ __pycache__/
 .env
 *.log
 .DS_Store
+
+# SQLite 資料庫與執行期暫存檔
+*.db
+*.db-shm
+*.db-wal
+
+# SQLite 資料庫與執行期暫存檔
+*.db
+*.db-shm
+*.db-wal
