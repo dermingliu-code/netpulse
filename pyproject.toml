@@ -1,0 +1,25 @@
+[project]
+name = "netpulse-dual"
+version = "1.0.0"
+description = "Dual ST7789 Real-Time Network Monitor & Analyzer for Raspberry Pi 4B"
+requires-python = ">=3.11"
+dependencies = [
+    "luma-lcd>=2.11.0",
+    "pillow>=10.4.0",
+    "plotext>=6.1.0",
+    "psutil>=6.0.0",
+    "rich>=13.9.0",           # 新增：終端機科技感即時儀表板
+    "rpi-lgpio>=0.6",
+    # 新增：10 分鐘最大頻寬測試
+    "spidev>=3.6",
+]
+
+[project.scripts]
+netpulse = "netpulse.main:run"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/netpulse"]
