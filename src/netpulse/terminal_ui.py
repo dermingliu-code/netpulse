@@ -46,14 +46,18 @@ def build_terminal_dashboard(snap: NetworkSnapshot, brightness: int) -> Layout:
     )
 
     # 1. Header
+    is_error = snap.interface == "ERROR"
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    iface_style = "bold red" if is_error else "bright_cyan"
     header_txt = Text.assemble(
         (" ⚡ NETPULSE DUAL ", "bold black on cyan"),
         ("  NOC TELEMETRY ENGINE  ", "bold white"),
-        (f"│  IFACE: {snap.interface.upper()} ({snap.ip_address})  ", "bright_cyan"),
+        (f"│  IFACE: {snap.interface.upper()} ({snap.ip_address})  ", iface_style),
         (f"│  {now_str}", "dim white"),
     )
-    layout["header"].update(Panel(header_txt, box=box.ROUNDED, border_style="cyan"))
+    layout["header"].update(
+        Panel(header_txt, box=box.ROUNDED, border_style="red" if is_error else "cyan")
+    )
 
     # 2. Left Panel: 即時流量 + 10 分鐘最大頻寬測試
     t_left = Table(box=box.SIMPLE_HEAVY, expand=True, show_header=False)
@@ -63,8 +67,12 @@ def build_terminal_dashboard(snap: NetworkSnapshot, brightness: int) -> Layout:
     peak_dl = max(snap.dl_history, default=0.0)
     peak_ul = max(snap.ul_history, default=0.0)
 
-    t_left.add_row("Live Download", f"[bright_cyan]{_fmt_bps(snap.dl_bps)}[/]")
-    t_left.add_row("Live Upload", f"[bright_magenta]{_fmt_bps(snap.ul_bps)}[/]")
+    if is_error:
+        t_left.add_row("Live Download", "[bold red]ERR (OFFLINE)[/]")
+        t_left.add_row("Live Upload", "[bold red]ERR (OFFLINE)[/]")
+    else:
+        t_left.add_row("Live Download", f"[bright_cyan]{_fmt_bps(snap.dl_bps)}[/]")
+        t_left.add_row("Live Upload", f"[bright_magenta]{_fmt_bps(snap.ul_bps)}[/]")
     t_left.add_row("60s Peak DL / UL", f"[cyan]{_fmt_bps(peak_dl)}[/] / [magenta]{_fmt_bps(peak_ul)}[/]")
     t_left.add_section()
 
@@ -86,7 +94,7 @@ def build_terminal_dashboard(snap: NetworkSnapshot, brightness: int) -> Layout:
     )
 
     # 3. Right Panel: 網路品質與系統狀態
-    if snap.ping_ms is None or snap.loss_pct >= 20:
+    if is_error or snap.ping_ms is None or snap.loss_pct >= 20:
         health = "[bold white on red] DOWN [/]"
     elif snap.ping_ms > 80 or snap.loss_pct > 0 or snap.jitter_ms > 20:
         health = "[bold black on yellow] WARN [/]"
@@ -97,7 +105,14 @@ def build_terminal_dashboard(snap: NetworkSnapshot, brightness: int) -> Layout:
     t_right.add_column("Metric", style="dim white", width=18)
     t_right.add_column("Value", justify="right", style="bold")
 
-    ping_val = f"[bright_green]{snap.ping_ms:.1f} ms[/]" if snap.ping_ms is not None else "[bold red]TIMEOUT[/]"
+    if snap.ping_ms is None:
+        ping_val = "[bold red]TIMEOUT[/]"
+    elif snap.ping_ms > 80:
+        ping_val = f"[bold red]{snap.ping_ms:.1f} ms[/]"
+    elif snap.ping_ms >= 50:
+        ping_val = f"[yellow]{snap.ping_ms:.1f} ms[/]"
+    else:
+        ping_val = f"[bright_green]{snap.ping_ms:.1f} ms[/]"
     loss_col = "bold red" if snap.loss_pct > 0 else "bright_green"
     temp_col = "bold red" if snap.cpu_temp > 70 else "bright_green"
 

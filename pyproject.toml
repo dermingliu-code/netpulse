@@ -8,9 +8,9 @@ dependencies = [
     "pillow>=10.4.0",
     "plotext>=6.1.0",
     "psutil>=6.0.0",
-    "rich>=13.9.0",           # 新增：終端機科技感即時儀表板
+    "python-dotenv>=1.2.4",
+    "rich>=13.9.0",
     "rpi-lgpio>=0.6",
-    # 新增：10 分鐘最大頻寬測試
     "spidev>=3.6",
 ]
 

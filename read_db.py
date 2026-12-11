@@ -139,7 +139,9 @@ def query_db(db_path: Path, limit: int) -> None:
         ("│  HIGH_PING: ", "dim"),
         (f"{count_map.get('HIGH_PING', 0)}  ", "bold yellow"),
         ("│  PACKET_LOSS: ", "dim"),
-        (f"{count_map.get('PACKET_LOSS', 0)}", "bold magenta"),
+        (f"{count_map.get('PACKET_LOSS', 0)}  ", "bold magenta"),
+        ("│  FAILOVER: ", "dim"),
+        (f"{count_map.get('FAILOVER', 0)}", "bold cyan"),
     )
 
     t_anom = Table(
@@ -163,6 +165,7 @@ def query_db(db_path: Path, limit: int) -> None:
             "DOWN": "bold white on red",
             "HIGH_PING": "bold black on yellow",
             "PACKET_LOSS": "bold white on magenta",
+            "FAILOVER": "bold black on cyan",
         }
         for r in anom_rows:
             ev = r["event_type"]

@@ -19,6 +19,7 @@
 * **每 10 分鐘自動最大頻寬測試**：獨立背景執行緒透過 Cloudflare 官方端點 (`speed.cloudflare.com/__down` 25MB、`/__up` 10MB) 實測最大下載/上傳速率，不阻塞即時畫面。
 * **時間排程 PWM 自動調光**：透過 `GPIO 24`、`GPIO 17` 輸出 1000Hz PWM，依日間/晚間/深夜自動調整雙螢幕亮度。
 * **SQLite (WAL 模式) 持久化紀錄**：自動記錄每次頻寬測試、介面切換 (`FAILOVER`) 與網路異常 (`DOWN` / `HIGH_PING` / `PACKET_LOSS`)，支援背景寫入與前台同步查詢不鎖死。
+* **非阻塞式 Telegram Bot 告警**：透過背景執行緒與內建 `urllib.request` 推播網卡切換 (`FAILOVER`)、斷線復原 (`RECOVERED`)、持續高延遲/掉包與頻寬降速 (`SPEED DROP`) 通知，絕不阻塞雙螢幕與採集迴圈。
 
 ---
 
@@ -69,7 +70,7 @@ sudo usermod -aG spi,gpio $USER
 ### 2. 安裝 `uv` 並同步專案依賴
 ```bash
 # 安裝 uv
-curl -LsSf [https://astral.sh/uv/install.sh](https://astral.sh/uv/install.sh) | sh
+curl -LsSf https://astral.sh/uv/install.sh | sh
 source $HOME/.local/bin/env
 
 # 同步虛擬環境與依賴套件
@@ -85,6 +86,7 @@ uv sync
 * `psutil`：網卡狀態偵測、流量計算與 TCP 連線統計
 * `rich`：終端機即時儀表板與資料庫查詢表格
 * `plotext` (6.x)：終端機高解析度頻寬趨勢圖繪製
+* `python-dotenv`：讀取專案根目錄 `.env` 內的 Telegram Bot 告警憑證
 
 ---
 
@@ -94,6 +96,7 @@ uv sync
 netpulse-dual/
 ├── README.md               # 本專案完整說明文件
 ├── ANTIGRAVITY.md          # Antigravity CLI (agy) 專案常駐開發規範
+├── .env.example            # Telegram Bot 環境變數範本（實際憑證置於 .env，不納入 Git）
 ├── pyproject.toml          # uv 專案與套件依賴設定
 ├── netpulse.db             # SQLite 資料庫（首次執行後自動建立）
 ├── read_db.py              # SQLite 測速與異常紀錄 Rich 查詢工具
@@ -104,9 +107,10 @@ netpulse-dual/
 └── src/
     └── netpulse/
         ├── __init__.py
-        ├── config.py       # 硬體腳位、SPI 頻率、網卡優先權、亮度排程與配色
+        ├── config.py       # 硬體腳位、SPI 頻率、網卡優先權、亮度排程、告警門檻與配色
         ├── storage.py      # SQLite WAL 模式讀寫封裝 (speedtests / anomalies)
-        ├── collector.py    # 背景執行緒：流量、Ping/Jitter、Failover、Cloudflare 測速
+        ├── notifier.py     # 非阻塞式 Telegram Bot 告警推播模組與 --test 測試入口
+        ├── collector.py    # 背景執行緒：流量、Ping/Jitter、Failover、Cloudflare 測速與告警觸發
         ├── display.py      # 雙 ST7789 驅動、PWM 調光與安全釋放管理
         ├── renderer.py     # Pillow 240x240 雙螢幕 UI 繪圖引擎
         ├── terminal_ui.py  # Rich 全螢幕終端機同步儀表板
@@ -133,6 +137,8 @@ uv run netpulse
   * `SPI_BUS_SPEED_HZ = 16_000_000`：SPI 匯流排頻率（並聯雙螢幕建議維持 16MHz）。
   * `SPEEDTEST_INTERVAL = 600`：自動最大頻寬測試間隔（秒）。
   * `ANOMALY_PING_THRESHOLD_MS = 80.0` / `ANOMALY_COOLDOWN_SEC = 60.0`：高延遲門檻與異常寫入冷卻時間。
+  * `TELEGRAM_COOLDOWN_SEC = 300.0`：同類型品質異常（`HIGH_PING` / `PACKET_LOSS`）Telegram 推播冷卻時間（秒）；`FAILOVER` / `RECOVERED` 不受冷卻限制即時送出。
+  * `ALERT_MIN_DL_MBPS = 50.0` / `ALERT_MIN_UL_MBPS = 20.0`：10 分鐘 Cloudflare 測速下載／上傳降速告警門檻（Mbps）。
   * `BRIGHTNESS_SCHEDULE`：各時段背光 PWM 亮度百分比（預設 `07-19` 100%、`19-23` 60%、`23-07` 20%）。
   * `DISPLAY_1` / `DISPLAY_2`：`rotate` 控制旋轉方向（`0`=0°、`1`=順時針 90°、`2`=180°、`3`=順時針 270°）；若紅藍顏色相反將 `bgr` 設為 `True`。
 
@@ -182,6 +188,28 @@ uv run python plot_db.py -n 50 --watch -i 60
 | `--db` | 無 | `~/netpulse-dual/netpulse.db` | 指定要讀取的 SQLite 資料庫路徑 |
 | `--help` | `-h` | — | 顯示指令說明 |
 
+### 4. Telegram Bot 告警設定與測試 (`notifier.py`)
+系統支援於雙網卡切換 (`FAILOVER`)、斷線恢復 (`RECOVERED`)、高延遲／掉包 (`HIGH_PING` / `PACKET_LOSS`) 與 10 分鐘測速低於門檻 (`SPEED DROP`) 時透過 Telegram Bot 非阻塞推播通知。
+
+1. **建立 `.env` 設定檔**（`.env` 已列於 `.gitignore`，切勿提交至 Git）：
+   ```bash
+   cp .env.example .env
+   nano .env
+   ```
+   填入你的 Bot Token 與 Chat ID：
+   ```dotenv
+   TELEGRAM_BOT_TOKEN=your_bot_token_here
+   TELEGRAM_CHAT_ID=your_chat_id_here
+   ```
+2. **調整告警門檻**（`src/netpulse/config.py`）：
+   * `ALERT_MIN_DL_MBPS = 50.0`：下載測速低於此值觸發 `📉 [SPEED DROP]`。
+   * `ALERT_MIN_UL_MBPS = 20.0`：上傳測速低於此值觸發 `📉 [SPEED DROP]`。
+   * `TELEGRAM_COOLDOWN_SEC = 300.0`：同類型品質異常 5 分鐘內不重複推播。
+3. **測試推播是否成功**：
+   ```bash
+   uv run python -m netpulse.notifier --test
+   ```
+
 ---
 
 ## 🗄️ SQLite 資料庫結構與虛擬環境查詢
@@ -227,6 +255,7 @@ Wants=network-online.target
 Type=simple
 User=dmliu
 WorkingDirectory=/home/dmliu/netpulse-dual
+EnvironmentFile=/home/dmliu/netpulse-dual/.env
 ExecStart=/home/dmliu/.local/bin/uv run netpulse
 Restart=always
 RestartSec=3

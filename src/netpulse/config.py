@@ -1,5 +1,11 @@
+import os
 from dataclasses import dataclass
 from pathlib import Path
+
+from dotenv import load_dotenv
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+load_dotenv(PROJECT_ROOT / ".env")
 
 
 @dataclass(frozen=True)
@@ -36,6 +42,14 @@ SPEEDTEST_INTERVAL = 600                 # 每 10 分鐘測試一次最大頻寬
 DB_PATH = Path.home() / "netpulse-dual" / "netpulse.db"
 ANOMALY_PING_THRESHOLD_MS = 80.0
 ANOMALY_COOLDOWN_SEC = 60.0
+
+# Telegram Bot 告警設定（由專案根目錄 .env 載入，切勿寫死憑證）
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "")
+TELEGRAM_ENABLED = bool(TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID)
+TELEGRAM_COOLDOWN_SEC = 300.0   # 同類型品質異常 5 分鐘內不重複推播
+ALERT_MIN_DL_MBPS = 50.0        # 下載降速告警門檻 (Mbps)
+ALERT_MIN_UL_MBPS = 20.0        # 上傳降速告警門檻 (Mbps)
 
 # 背光 PWM 隨時間調光設定
 PWM_FREQUENCY = 1000       # Hz

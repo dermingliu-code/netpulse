@@ -117,8 +117,13 @@ class DualScreenRenderer:
         draw.text((198, 14), badge_text, font=self.f_xs, fill="#0B0F19", anchor="mm")
 
         ping_str = f"{snap.ping_ms:.1f}" if snap.ping_ms is not None else "ERR"
+        ping_col = (
+            COLORS["crit"]
+            if snap.ping_ms is None or snap.ping_ms > 80
+            else (COLORS["ok"] if snap.ping_ms < 50 else COLORS["warn"])
+        )
         cards = [
-            ("PING ms", ping_str, COLORS["ok"] if snap.ping_ms and snap.ping_ms < 50 else COLORS["warn"]),
+            ("PING ms", ping_str, ping_col),
             ("JITTER", f"{snap.jitter_ms:.1f}", COLORS["dl"]),
             ("LOSS %", f"{snap.loss_pct:.0f}%", COLORS["crit"] if snap.loss_pct > 0 else COLORS["text_main"]),
         ]

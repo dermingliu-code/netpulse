@@ -9,6 +9,7 @@ from .config import DB_PATH
 class NetPulseDB:
     def __init__(self, db_path: Path = DB_PATH) -> None:
         self._lock = threading.Lock()
+        self._closed = False
         self._db_path = db_path
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(self._db_path, check_same_thread=False)
@@ -54,6 +55,8 @@ class NetPulseDB:
     ) -> None:
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with self._lock:
+            if self._closed:
+                return
             self._conn.execute(
                 """
                 INSERT INTO speedtests (timestamp, dl_mbps, ul_mbps, server, status)
@@ -73,6 +76,8 @@ class NetPulseDB:
     ) -> None:
         now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         with self._lock:
+            if self._closed:
+                return
             self._conn.execute(
                 """
                 INSERT INTO anomalies (timestamp, event_type, ping_ms, jitter_ms, loss_pct, detail)
@@ -84,4 +89,6 @@ class NetPulseDB:
 
     def close(self) -> None:
         with self._lock:
-            self._conn.close()
+            if not self._closed:
+                self._closed = True
+                self._conn.close()
