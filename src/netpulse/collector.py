@@ -1,4 +1,3 @@
-import html
 import re
 import socket
 import subprocess
@@ -49,11 +48,11 @@ class NetworkSnapshot:
 
 
 class NetworkCollector:
-    def __init__(self) -> None:
+    def __init__(self, notifier: TelegramNotifier | None = None) -> None:
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._db = NetPulseDB()
-        self._notifier = TelegramNotifier()
+        self._notifier = notifier if notifier is not None else TelegramNotifier()
         self._dl_hist: deque[float] = deque([0.0] * HISTORY_LEN, maxlen=HISTORY_LEN)
         self._ul_hist: deque[float] = deque([0.0] * HISTORY_LEN, maxlen=HISTORY_LEN)
         self._ping_hist: deque[float | None] = deque([None] * 24, maxlen=24)
@@ -173,34 +172,11 @@ class NetworkCollector:
 
                 # Telegram 非阻塞網卡切換 / 恢復告警
                 if active_iface != "ERROR":
-                    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                    safe_old = html.escape(old_iface.upper())
-                    safe_new = html.escape(active_iface.upper())
-                    safe_ip = html.escape(active_ip)
                     primary_iface = INTERFACE_PRIORITY[0] if INTERFACE_PRIORITY else "eth0"
-
                     if old_iface == "ERROR" or active_iface == primary_iface:
-                        self._notifier.send(
-                            "RECOVERED",
-                            (
-                                "✅ <b>[RECOVERED] 網路連線已恢復</b>\n"
-                                f"切換：<code>{safe_old} → {safe_new}</code>\n"
-                                f"目前 IP：<code>{safe_ip}</code>\n"
-                                f"時間：<code>{now_str}</code>"
-                            ),
-                            bypass_cooldown=True,
-                        )
+                        self._notifier.send_recovered_alert(old_iface, active_iface, active_ip)
                     else:
-                        self._notifier.send(
-                            "FAILOVER",
-                            (
-                                "⚠️ <b>[FAILOVER] 網卡容錯切換</b>\n"
-                                f"切換：<code>{safe_old} → {safe_new}</code>\n"
-                                f"新介面 IP：<code>{safe_ip}</code>\n"
-                                f"時間：<code>{now_str}</code>"
-                            ),
-                            bypass_cooldown=True,
-                        )
+                        self._notifier.send_failover_alert(old_iface, active_iface, active_ip)
             elif active_iface == "ERROR":
                 dl_bps, ul_bps = 0.0, 0.0
                 prev_io = None
@@ -264,26 +240,21 @@ class NetworkCollector:
                     last_anomaly_log = now_mono
                 elif rtt > ANOMALY_PING_THRESHOLD_MS:
                     self._db.log_anomaly("HIGH_PING", rtt, jitter, loss_pct, f"Ping {rtt:.1f}ms")
-                    self._notifier.send(
-                        "HIGH_PING",
-                        (
-                            "⚠️ <b>[HIGH PING] 網路延遲異常</b>\n"
-                            f"目標：<code>{html.escape(PING_TARGET)}</code>\n"
-                            f"延遲：<code>{rtt:.1f} ms</code>（門檻 &gt; {ANOMALY_PING_THRESHOLD_MS:.0f} ms）\n"
-                            f"抖動：<code>{jitter:.1f} ms</code> │ 掉包：<code>{loss_pct:.1f}%</code>"
-                        ),
+                    self._notifier.send_high_ping_alert(
+                        PING_TARGET,
+                        rtt,
+                        ANOMALY_PING_THRESHOLD_MS,
+                        jitter,
+                        loss_pct,
                     )
                     last_anomaly_log = now_mono
                 elif loss_pct > 0:
                     self._db.log_anomaly("PACKET_LOSS", rtt, jitter, loss_pct, f"Loss {loss_pct:.1f}%")
-                    self._notifier.send(
-                        "PACKET_LOSS",
-                        (
-                            "⚠️ <b>[PACKET LOSS] 網路封包遺失</b>\n"
-                            f"目標：<code>{html.escape(PING_TARGET)}</code>\n"
-                            f"掉包率：<code>{loss_pct:.1f}%</code>\n"
-                            f"延遲：<code>{rtt:.1f} ms</code> │ 抖動：<code>{jitter:.1f} ms</code>"
-                        ),
+                    self._notifier.send_packet_loss_alert(
+                        PING_TARGET,
+                        loss_pct,
+                        rtt,
+                        jitter,
                     )
                     last_anomaly_log = now_mono
 
@@ -313,14 +284,12 @@ class NetworkCollector:
 
                 self._db.log_speedtest(dl_rounded, ul_rounded, server_name, "OK")
                 if dl_rounded < ALERT_MIN_DL_MBPS or ul_rounded < ALERT_MIN_UL_MBPS:
-                    self._notifier.send(
-                        "SPEED_DROP",
-                        (
-                            "📉 <b>[SPEED DROP] 頻寬測速低於門檻</b>\n"
-                            f"下載：<code>{dl_rounded:.1f} Mbps</code>（門檻 {ALERT_MIN_DL_MBPS:.1f} Mbps）\n"
-                            f"上傳：<code>{ul_rounded:.1f} Mbps</code>（門檻 {ALERT_MIN_UL_MBPS:.1f} Mbps）\n"
-                            f"節點：<code>{html.escape(server_name)}</code> │ 時間：<code>{now_str}</code>"
-                        ),
+                    self._notifier.send_speed_drop_alert(
+                        dl_rounded,
+                        ul_rounded,
+                        ALERT_MIN_DL_MBPS,
+                        ALERT_MIN_UL_MBPS,
+                        server_name,
                     )
             except Exception as exc:
                 err_msg = f"Error: {type(exc).__name__}"

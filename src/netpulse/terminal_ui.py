@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from rich import box
 from rich.layout import Layout
@@ -7,7 +10,10 @@ from rich.table import Table
 from rich.text import Text
 
 from .collector import NetworkSnapshot
-from .config import PING_TARGET, SPI_BUS_SPEED_HZ
+from .config import DISPLAY_MODE_DEFAULT, PING_TARGET, SPI_BUS_SPEED_HZ
+
+if TYPE_CHECKING:
+    from .stock_collector import StockSnapshot
 
 
 def _fmt_bps(bps: float) -> str:
@@ -33,7 +39,28 @@ def _sparkline(values: list[float | None]) -> Text:
     return txt
 
 
-def build_terminal_dashboard(snap: NetworkSnapshot, brightness: int) -> Layout:
+def _format_taiex_segment(stock_snap: StockSnapshot | None) -> tuple[str, str]:
+    if stock_snap is None or stock_snap.index is None:
+        return ("TAIEX: SYNCING...  ", "dim white")
+    q = stock_snap.index
+    sign = "+" if q.change > 0 else ""
+    if q.change > 0:
+        style = "bold red"
+    elif q.change < 0:
+        style = "bold bright_green"
+    else:
+        style = "white"
+    return (f"TAIEX: {q.price:,.1f} ({sign}{q.change_pct:.2f}%)  ", style)
+
+
+def build_terminal_dashboard(
+    snap: NetworkSnapshot,
+    brightness: int,
+    screen_enabled: bool = True,
+    display_mode: str = DISPLAY_MODE_DEFAULT,
+    active_view: str = "NET",
+    stock_snap: StockSnapshot | None = None,
+) -> Layout:
     layout = Layout()
     layout.split_column(
         Layout(name="header", size=3),
@@ -129,13 +156,35 @@ def build_terminal_dashboard(snap: NetworkSnapshot, brightness: int) -> Layout:
         Panel(t_right, title="[bold bright_green]SCREEN 2 │ QUALITY & TELEMETRY[/]", border_style="green", box=box.ROUNDED)
     )
 
-    # 4. Footer: 硬體與背光 PWM 狀態
+    # 4. Footer: 輪播模式、大盤即時摘要與硬體背光狀態
+    if display_mode == "AUTO":
+        mode_str = f"MODE: AUTO [{active_view}]  "
+        mode_style = "bold bright_cyan" if active_view == "NET" else "bold bright_magenta"
+    elif display_mode == "STOCK":
+        mode_str = f"MODE: STOCK [{active_view}]  " if active_view != "STOCK" else "MODE: STOCK  "
+        mode_style = "bold red" if active_view == "NET" else "bold bright_magenta"
+    else:
+        mode_str = "MODE: NET  "
+        mode_style = "bold bright_cyan"
+
+    taiex_segment = _format_taiex_segment(stock_snap)
+
+    if brightness == 0 and not screen_enabled:
+        backlight_segment = ("PWM: OFF (TG)  ", "bold red")
+    else:
+        backlight_segment = (f"PWM: {brightness}%  ", "bold yellow")
+
     footer_txt = Text.assemble(
-        (" HARDWARE ", "bold black on bright_blue"),
-        (f"  Dual ST7789 (SPI0.0 / SPI0.1 @ {SPI_BUS_SPEED_HZ // 1_000_000}MHz)  ", "white"),
+        (" CAROUSEL ", "bold black on bright_blue"),
+        ("  ", "white"),
+        (mode_str, mode_style),
         ("│  ", "dim"),
-        (f"PWM Backlight: {brightness}% (Auto Schedule)  ", "bold yellow"),
-        ("│  Press Ctrl+C to Exit", "dim white"),
+        taiex_segment,
+        ("│  ", "dim"),
+        (f"ST7789@{SPI_BUS_SPEED_HZ // 1_000_000}MHz  ", "white"),
+        ("│  ", "dim"),
+        backlight_segment,
+        ("│  Ctrl+C Exit", "dim white"),
     )
     layout["footer"].update(Panel(footer_txt, box=box.ROUNDED, border_style="dim white"))
     return layout

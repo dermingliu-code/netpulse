@@ -1,4 +1,5 @@
 import gc
+import threading
 import time
 from datetime import datetime
 
@@ -24,6 +25,9 @@ class DualST7789Manager:
         GPIO.setmode(GPIO.BCM)
         GPIO.setwarnings(False)
 
+        self._lock = threading.Lock()
+        self._screen_enabled = True
+        self._need_clear = False
         self._current_brightness = self._get_target_brightness()
         self.pwm1: GPIO.PWM | None
         self.pwm2: GPIO.PWM | None
@@ -59,15 +63,50 @@ class DualST7789Manager:
         )
         return pwm, device
 
+    @property
+    def is_screen_enabled(self) -> bool:
+        with self._lock:
+            return self._screen_enabled
+
+    def consume_clear_flag(self) -> bool:
+        with self._lock:
+            if self._need_clear:
+                self._need_clear = False
+                return True
+            return False
+
+    def set_screen_power(self, enabled: bool) -> None:
+        with self._lock:
+            if not enabled:
+                self._screen_enabled = False
+                self._need_clear = True
+                if self.pwm1 is not None:
+                    self.pwm1.ChangeDutyCycle(0)
+                if self.pwm2 is not None:
+                    self.pwm2.ChangeDutyCycle(0)
+                self._current_brightness = 0
+            else:
+                self._screen_enabled = True
+                self._need_clear = False
+                target = self._get_target_brightness()
+                if self.pwm1 is not None:
+                    self.pwm1.ChangeDutyCycle(target)
+                if self.pwm2 is not None:
+                    self.pwm2.ChangeDutyCycle(target)
+                self._current_brightness = target
+
     def update_brightness(self) -> int:
-        target = self._get_target_brightness()
-        if target != self._current_brightness:
-            if self.pwm1 is not None:
-                self.pwm1.ChangeDutyCycle(target)
-            if self.pwm2 is not None:
-                self.pwm2.ChangeDutyCycle(target)
-            self._current_brightness = target
-        return self._current_brightness
+        with self._lock:
+            if not self._screen_enabled:
+                return 0
+            target = self._get_target_brightness()
+            if target != self._current_brightness:
+                if self.pwm1 is not None:
+                    self.pwm1.ChangeDutyCycle(target)
+                if self.pwm2 is not None:
+                    self.pwm2.ChangeDutyCycle(target)
+                self._current_brightness = target
+            return self._current_brightness
 
     def _prepare_image(self, img: Image.Image, bgr: bool) -> Image.Image:
         if not bgr:
@@ -79,15 +118,19 @@ class DualST7789Manager:
         self.disp1.display(self._prepare_image(img1, DISPLAY_1.bgr))
         self.disp2.display(self._prepare_image(img2, DISPLAY_2.bgr))
 
-    def shutdown(self) -> None:
+    def clear(self) -> None:
         black = Image.new("RGB", (SCREEN_WIDTH, SCREEN_HEIGHT), "black")
         self.update(black, black)
-        for attr in ("pwm1", "pwm2"):
-            pwm = getattr(self, attr, None)
-            if pwm is not None:
-                pwm.ChangeDutyCycle(0)
-                pwm.stop()
-                setattr(self, attr, None)
-            pwm = None
+
+    def shutdown(self) -> None:
+        self.clear()
+        with self._lock:
+            for attr in ("pwm1", "pwm2"):
+                pwm = getattr(self, attr, None)
+                if pwm is not None:
+                    pwm.ChangeDutyCycle(0)
+                    pwm.stop()
+                    setattr(self, attr, None)
+                pwm = None
         gc.collect()
         GPIO.cleanup()

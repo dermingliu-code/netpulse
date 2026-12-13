@@ -38,6 +38,30 @@ HISTORY_LEN = 45                         # 圖表保留的歷史取樣點數
 REFRESH_INTERVAL = 1.0                   # 畫面更新間隔 (秒)
 SPEEDTEST_INTERVAL = 600                 # 每 10 分鐘測試一次最大頻寬 (秒)
 
+# 雙螢幕輪播與顯示模式設定
+DISPLAY_MODE_DEFAULT = "AUTO"            # 支援 "AUTO" / "NET" / "STOCK"
+CAROUSEL_NET_SEC = 15.0                  # 網路模式停留秒數
+CAROUSEL_STOCK_ITEM_SEC = 5.0            # 螢幕 2 每檔個股停留秒數（4 檔共 20 秒）
+
+# 即時台股追蹤與階梯告警設定
+STOCK_INDEX_SYMBOL = ("^TWII", "TAIEX")
+STOCK_WATCHLIST = [
+    ("2330.TW", "TSMC"),
+    ("2454.TW", "MTK"),
+    ("2308.TW", "DELTA"),
+    ("2317.TW", "HONHAI"),
+]
+STOCK_ZH_NAMES = {
+    "^TWII": "加權指數",
+    "2330.TW": "台積電",
+    "2454.TW": "聯發科",
+    "2308.TW": "台達電",
+    "2317.TW": "鴻海",
+}
+STOCK_POLL_MARKET_SEC = 30.0             # 台股開盤時段 (08:55-13:35) 每 30 秒更新
+STOCK_POLL_OFFHOURS_SEC = 300.0          # 非開盤時段每 5 分鐘更新
+STOCK_ALERT_STEP_PCT = 2.0               # 漲跌幅達 ±2%、±4%、±6% 階梯觸發 Telegram 告警
+
 # SQLite 資料庫與異常紀錄門檻
 DB_PATH = Path.home() / "netpulse-dual" / "netpulse.db"
 ANOMALY_PING_THRESHOLD_MS = 80.0
@@ -77,4 +101,7 @@ COLORS = {
     "ok": "#00FF9D",       # 翡翠綠：優良
     "warn": "#FFB800",     # 琥珀黃：警告
     "crit": "#FF3366",     # 警示紅：異常
+    "stock_up": "#FF3366",   # 台股紅漲
+    "stock_down": "#00FF9D", # 台股綠跌
+    "stock_flat": "#94A3B8", # 台股平盤
 }

@@ -1,25 +1,27 @@
 # ⚡ NetPulse Dual (`netpulse-dual`)
 
-專為 **Raspberry Pi 4B** 與 **雙 1.54 吋 ST7789 (240×240)** 打造的 NOC（網路維運中心）級即時網路監控、品質分析與頻寬測速系統。
+專為 **Raspberry Pi 4B** 與 **雙 1.54 吋 ST7789 (240×240)** 打造的 NOC（網路維運中心）級即時網路監控、頻寬測速與**台股行情雙螢幕智慧輪播**系統。
 
 ---
 
 ## ✨ 核心功能與視覺分工
 
-系統採用深色高對比科技風格（深空藍黑底 `#0B0F19`、青色 `#00F0FF` 下載、洋紅 `#FF2A85` 上傳、翡翠綠 `#00FF9D` 優良、警示紅 `#FF3366` 異常）：
+系統採用深色高對比科技風格（深空藍黑底 `#0B0F19`、青色 `#00F0FF` 下載、洋紅 `#FF2A85` 上傳、台股紅漲 `#FF3366` / 綠跌 `#00FF9D`），並於螢幕底部配置 2px 青色輪播進度條：
 
-| 顯示介面 | 負責模組 | 顯示內容 |
+| 顯示介面 | 網路模式 (15 秒) | 股市模式 (20 秒) |
 | :--- | :--- | :--- |
-| **螢幕 1 (SPI0.0)** | **即時流量儀表板**<br>(Live Throughput) | • 頂部狀態列：活躍網卡 (`ETH0`/`WLAN0`/`ERROR`)、IPv4 位址、連線指示燈<br>• 中央核心區：即時下載 (`DOWN`) 與上傳 (`UP`) 速率（自動縮放 B/s、KB/s、MB/s）<br>• 底部圖表區：60 秒雙色即時流量折線圖、即時峰值 (`PK`) 與 10 分鐘最大頻寬 (`MAX`) |
-| **螢幕 2 (SPI0.1)** | **網路品質與遙測**<br>(Quality & Telemetry) | • 頂部狀態列：探測目標 (`1.1.1.1`)、網路健康度徽章 (`OPTIMAL` / `WARN` / `DOWN`)<br>• 中央指標卡：即時延遲 (`PING`)、抖動 (`JITTER`)、封包遺失率 (`LOSS`)<br>• 底部圖表區：延遲歷史長條圖（依延遲高低變色）＋ 活躍 TCP 連線數與 Pi 溫度 |
-| **終端機 (Rich UI)** | **全螢幕同步儀表板** | • 同步呈現雙螢幕所有數據、Unicode 延遲波形、Cloudflare 測速狀態與 PWM 背光百分比 |
+| **螢幕 1 (SPI0.0)** | **即時流量儀表板**<br>• 活躍網卡 (`ETH0`/`WLAN0`/`ERROR`)、IPv4<br>• 即時下載/上傳速率（自動縮放單位）<br>• 60 秒雙色流量折線圖、即時峰值與 10 分鐘最大頻寬 | **台灣加權指數 (`TAIEX ^TWII`)**<br>• 頂部開收盤狀態徽章 (`OPEN`/`CLOSED`) 與更新時間<br>• 大字體即時指數、紅漲綠跌點數/百分比與當日 `H`/`L`<br>• 5 分鐘當日走勢折線圖 ＋ 昨收虛線參考基準線 |
+| **螢幕 2 (SPI0.1)** | **網路品質與遙測**<br>• 探測目標 (`1.1.1.1`)、健康徽章 (`OPTIMAL`/`WARN`/`DOWN`)<br>• 即時 `PING`、`JITTER`、`LOSS` 卡片<br>• 延遲歷史長條圖 ＋ 活躍 TCP 連線與 Pi 溫度 | **重點權值股 5 秒輪播 (`[1/4]` ~ `[4/4]`)**<br>• 依序輪播 `2330 TSMC`、`2454 MTK`、`2308 DELTA`、`2317 HONHAI`<br>• 大字體即時股價、漲跌幅徽章（達 `±2%` 醒目外框強調）與 `H`/`L`/成交量<br>• 5 分鐘走勢折線圖 ＋ 昨收虛線參考基準線 |
+| **終端機 (Rich UI)** | **全螢幕同步儀表板**：同步呈現雙螢幕網路數據、延遲波形、測速狀態，並於 Footer 即時顯示輪播模式 (`MODE: AUTO [NET/STOCK]`)、加權指數摘要與 PWM 背光百分比 |
 
 ### 進階系統機制
+* **雙螢幕網路／股市智慧輪播**：支援 `AUTO`（15 秒網路 → 20 秒股市，4 檔權值股各停留 5 秒）、`NET`（鎖定網路）、`STOCK`（鎖定股市）三種模式；**雙網卡全斷線 (`ERROR`) 具有最高優先權**，將立即強制切換回網路模式呈現紅色告警。
+* **即時台股採集與 `±2%` 階梯告警**：純以 Python 內建 `urllib.request` 呼叫 Yahoo Finance v8 Chart API（不安裝 `yfinance`/`pandas`），追蹤加權指數 (`^TWII`)、台積電 (`2330.TW`)、聯發科 (`2454.TW`)、台達電 (`2308.TW`) 與鴻海 (`2317.TW`)；盤中（週一至週五 `08:55–13:35`）每 30 秒更新、非盤中每 5 分鐘更新，單檔失敗自動保留快取。當漲跌幅突破 `±2%`、`±4%`、`±6%` 新階梯時，依交易日去重推播 Telegram 異動警訊，避免洗版。
 * **雙網卡自動容錯切換 (Failover)**：每秒偵測介面與有效 IPv4（排除 `169.254.x.x`），優先監控有線網路 (`eth0`)，斷線時 1 秒內自動切換至無線網路 (`wlan0`) 並重置流量計數器；僅當雙介面皆斷線時顯示紅色 `ERROR` / `ALL DOWN`。
 * **每 10 分鐘自動最大頻寬測試**：獨立背景執行緒透過 Cloudflare 官方端點 (`speed.cloudflare.com/__down` 25MB、`/__up` 10MB) 實測最大下載/上傳速率，不阻塞即時畫面。
-* **時間排程 PWM 自動調光**：透過 `GPIO 24`、`GPIO 17` 輸出 1000Hz PWM，依日間/晚間/深夜自動調整雙螢幕亮度。
+* **時間排程 PWM 自動調光與遠端開關**：透過 `GPIO 24`、`GPIO 17` 輸出 1000Hz PWM，依日間/晚間/深夜自動調整雙螢幕亮度，並支援透過 Telegram 遠端關閉與開啟雙螢幕（手動關閉優先權高於時間排程）。
 * **SQLite (WAL 模式) 持久化紀錄**：自動記錄每次頻寬測試、介面切換 (`FAILOVER`) 與網路異常 (`DOWN` / `HIGH_PING` / `PACKET_LOSS`)，支援背景寫入與前台同步查詢不鎖死。
-* **非阻塞式 Telegram Bot 告警**：透過背景執行緒與內建 `urllib.request` 推播網卡切換 (`FAILOVER`)、斷線復原 (`RECOVERED`)、持續高延遲/掉包與頻寬降速 (`SPEED DROP`) 通知，絕不阻塞雙螢幕與採集迴圈。
+* **Telegram 戰情室卡片與 3 排互動選單**：全面採用統一 HTML 戰情室卡片排版（標題徽章 + `━━━━━━━━━━━━` 分隔線 + `<code>` 等寬對齊數據 + 時間戳記），透過背景執行緒推播網路告警與台股 `±2%` 異動警訊，並提供 3 排 Inline Keyboard 控制面板（`/menu`、`/status`、`/stock`、`/on`、`/off` 與輪播模式切換）。
 
 ---
 
@@ -107,14 +109,15 @@ netpulse-dual/
 └── src/
     └── netpulse/
         ├── __init__.py
-        ├── config.py       # 硬體腳位、SPI 頻率、網卡優先權、亮度排程、告警門檻與配色
-        ├── storage.py      # SQLite WAL 模式讀寫封裝 (speedtests / anomalies)
-        ├── notifier.py     # 非阻塞式 Telegram Bot 告警推播模組與 --test 測試入口
-        ├── collector.py    # 背景執行緒：流量、Ping/Jitter、Failover、Cloudflare 測速與告警觸發
-        ├── display.py      # 雙 ST7789 驅動、PWM 調光與安全釋放管理
-        ├── renderer.py     # Pillow 240x240 雙螢幕 UI 繪圖引擎
-        ├── terminal_ui.py  # Rich 全螢幕終端機同步儀表板
-        └── main.py         # 主迴圈與訊號處理
+        ├── config.py          # 硬體腳位、SPI 頻率、網卡優先權、輪播/台股參數、亮度排程與配色
+        ├── storage.py         # SQLite WAL 模式讀寫封裝 (speedtests / anomalies)
+        ├── notifier.py        # Telegram 戰情室卡片推播、3 排互動控制選單與 --test 測試入口
+        ├── collector.py       # 背景執行緒：流量、Ping/Jitter、Failover、Cloudflare 測速與網路告警
+        ├── stock_collector.py # 背景執行緒：Yahoo Finance v8 台股大盤/權值股採集與 ±2% 階梯告警
+        ├── display.py         # 雙 ST7789 驅動、PWM 調光與安全釋放管理
+        ├── renderer.py        # Pillow 240x240 雙螢幕網路/股市 UI 繪圖引擎
+        ├── terminal_ui.py     # Rich 全螢幕終端機同步儀表板（含輪播狀態與大盤摘要）
+        └── main.py            # 主迴圈、智慧輪播排程與訊號處理
 ```
 
 ---
@@ -139,6 +142,9 @@ uv run netpulse
   * `ANOMALY_PING_THRESHOLD_MS = 80.0` / `ANOMALY_COOLDOWN_SEC = 60.0`：高延遲門檻與異常寫入冷卻時間。
   * `TELEGRAM_COOLDOWN_SEC = 300.0`：同類型品質異常（`HIGH_PING` / `PACKET_LOSS`）Telegram 推播冷卻時間（秒）；`FAILOVER` / `RECOVERED` 不受冷卻限制即時送出。
   * `ALERT_MIN_DL_MBPS = 50.0` / `ALERT_MIN_UL_MBPS = 20.0`：10 分鐘 Cloudflare 測速下載／上傳降速告警門檻（Mbps）。
+  * `DISPLAY_MODE_DEFAULT = "AUTO"` / `CAROUSEL_NET_SEC = 15.0` / `CAROUSEL_STOCK_ITEM_SEC = 5.0`：預設顯示模式（`AUTO`/`NET`/`STOCK`）、網路畫面停留秒數與個股輪播停留秒數。
+  * `STOCK_INDEX_SYMBOL` / `STOCK_WATCHLIST`：追蹤大盤 (`^TWII` TAIEX) 與 4 檔權值股 (`2330.TW` TSMC、`2454.TW` MTK、`2308.TW` DELTA、`2317.TW` HONHAI)。
+  * `STOCK_POLL_MARKET_SEC = 30.0` / `STOCK_POLL_OFFHOURS_SEC = 300.0` / `STOCK_ALERT_STEP_PCT = 2.0`：台股開盤／非開盤更新頻率與 `±2%` 階梯告警門檻。
   * `BRIGHTNESS_SCHEDULE`：各時段背光 PWM 亮度百分比（預設 `07-19` 100%、`19-23` 60%、`23-07` 20%）。
   * `DISPLAY_1` / `DISPLAY_2`：`rotate` 控制旋轉方向（`0`=0°、`1`=順時針 90°、`2`=180°、`3`=順時針 270°）；若紅藍顏色相反將 `bgr` 設為 `True`。
 
@@ -188,8 +194,8 @@ uv run python plot_db.py -n 50 --watch -i 60
 | `--db` | 無 | `~/netpulse-dual/netpulse.db` | 指定要讀取的 SQLite 資料庫路徑 |
 | `--help` | `-h` | — | 顯示指令說明 |
 
-### 4. Telegram Bot 告警設定與測試 (`notifier.py`)
-系統支援於雙網卡切換 (`FAILOVER`)、斷線恢復 (`RECOVERED`)、高延遲／掉包 (`HIGH_PING` / `PACKET_LOSS`) 與 10 分鐘測速低於門檻 (`SPEED DROP`) 時透過 Telegram Bot 非阻塞推播通知。
+### 4. Telegram Bot 戰情室告警與遠端控制 (`notifier.py`)
+系統支援於雙網卡切換 (`FAILOVER`)、斷線恢復 (`RECOVERED`)、高延遲／掉包 (`HIGH_PING` / `PACKET_LOSS`)、10 分鐘測速低於門檻 (`SPEED DROP`) 及**台股漲跌幅突破 `±2%`/`±4%`/`±6%` 階梯**時，透過 Telegram Bot 非阻塞推播統一戰情室卡片（標題徽章 + `━━━━━━━━━━━━` 分隔線 + `<code>` 等寬對齊數據 + 時間戳記），並於主程式啟動時透過背景 Long Polling 執行緒提供 3 排 Inline Keyboard 遠端控制面板。
 
 1. **建立 `.env` 設定檔**（`.env` 已列於 `.gitignore`，切勿提交至 Git）：
    ```bash
@@ -202,13 +208,30 @@ uv run python plot_db.py -n 50 --watch -i 60
    TELEGRAM_CHAT_ID=your_chat_id_here
    ```
 2. **調整告警門檻**（`src/netpulse/config.py`）：
-   * `ALERT_MIN_DL_MBPS = 50.0`：下載測速低於此值觸發 `📉 [SPEED DROP]`。
-   * `ALERT_MIN_UL_MBPS = 20.0`：上傳測速低於此值觸發 `📉 [SPEED DROP]`。
-   * `TELEGRAM_COOLDOWN_SEC = 300.0`：同類型品質異常 5 分鐘內不重複推播。
-3. **測試推播是否成功**：
+   * `ALERT_MIN_DL_MBPS = 50.0` / `ALERT_MIN_UL_MBPS = 20.0`：下載／上傳測速低於門檻觸發 `📉 [SPEED DROP]`。
+   * `TELEGRAM_COOLDOWN_SEC = 300.0`：同類型網路品質異常 5 分鐘內不重複推播。
+   * `STOCK_ALERT_STEP_PCT = 2.0`：針對加權指數與 4 檔權值股，每個交易日分別記錄最高正階梯與最低負階梯，僅在突破新階梯（例如 `+2%`、`+4%`、`-2%`、`-4%`）時發送 `🚀 [台股強漲警訊]` 或 `🔻 [台股重挫警訊]`，徹底避免盤中震盪洗版。
+3. **測試新版戰情室卡片推播是否成功**：
    ```bash
    uv run python -m netpulse.notifier --test
    ```
+4. **雙向遠端控制指令與 3 排 Inline Keyboard 選單**：
+   啟動 `uv run netpulse` 後，可直接傳送以下指令給 Bot，或點選訊息下方的 3 排互動按鈕：
+   * **Row 1**：`[📊 網路狀態]` (`cmd_status`)、`[📈 股市行情]` (`cmd_stock`)
+   * **Row 2**：`[🔄 自動輪播]` (`mode_auto`)、`[🌐 鎖定網路]` (`mode_net`)、`[💹 鎖定股市]` (`mode_stock`)
+   * **Row 3**：`[☀️ 開啟螢幕]` (`cmd_on`)、`[🌙 關閉螢幕]` (`cmd_off`)
+
+   | 指令 | 對應按鈕 | 功能說明 |
+   | :--- | :--- | :--- |
+   | `/menu`（或 `/start`） | — | 顯示戰情室遠端控制中心與 3 排 Inline Keyboard 按鈕 |
+   | `/status` | `📊 網路狀態` | 回傳活躍網卡與 IP、即時下載／上傳、Ping／Jitter／Loss、最新 10 分鐘測速、TCP 連線、Pi 溫度、目前顯示模式與背光亮度 |
+   | `/stock` | `📈 股市行情` | 一次以等寬對齊列出加權指數、台積電、聯發科、台達電、鴻海現價與漲跌幅（附 `🔴`/`🟢` 漲跌圓點） |
+   | — | `🔄 自動輪播` / `🌐 鎖定網路` / `💹 鎖定股市` | 即時切換雙螢幕顯示模式（`AUTO` / `NET` / `STOCK`）；雙網卡全斷線時仍會自動切回網路告警 |
+   | `/on` | `☀️ 開啟螢幕` | 重新開啟雙螢幕並恢復目前時段的自動調光排程 |
+   | `/off` | `🌙 關閉螢幕` | 立即將雙螢幕 PWM 背光設為 `0%`，由主迴圈清為全黑並暫停渲染以節省 CPU |
+
+   * **安全性限制**：控制器會嚴格比對來源 `chat_id` 是否與 `.env` 中的 `TELEGRAM_CHAT_ID` 一致，不符者一律忽略。
+   * **手動關閉優先於自動調光排程**：透過 `/off` 或 `[🌙 關閉螢幕]` 關閉螢幕後，即使時間跨入下一個 `BRIGHTNESS_SCHEDULE` 時段也不會自動喚醒螢幕，必須手動執行 `/on` 或點選 `[☀️ 開啟螢幕]` 才會恢復顯示與排程調光；此時終端機儀表板底部會同步顯示 `PWM: OFF (TG)`。
 
 ---
 
